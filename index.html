@@ -429,6 +429,7 @@ body.phone .tbtn{font-size:14px}
 body.phone .pband .tip{display:none}
 </style>
 <style>.pmode{white-space:nowrap}body.phone .pmode{letter-spacing:.06em;font-size:12px}body.phone .pband .leave{font-size:14px;padding:2px 12px;white-space:nowrap}.feel{grid-template-columns:auto 1fr auto;column-gap:12px}body.phone .langs button{padding:4px 11px;font-size:15px}</style>
+<style>.shake{animation:shake .4s ease}@keyframes shake{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}.bigicon.ok{animation:popIn .5s cubic-bezier(.2,1.4,.4,1)}@keyframes popIn{from{transform:scale(.4);opacity:0}}</style>
 <div id="stage">
   <div class="device" id="device">
     <div class="screen" id="screen">
@@ -538,6 +539,9 @@ const sfx = {
   ping(){ tone(1318, 0, .09, "sine", .1); tone(1760, .09, .14, "sine", .08); },
   chime(){ tone(784, 0, .16, "sine", .12); tone(1175, .13, .28, "sine", .1); tone(1568, .3, .4, "sine", .07); },
   soft(){ tone(440, 0, .12, "triangle", .08); tone(392, .12, .18, "triangle", .06); },
+  success(){ [[523,0],[659,.11],[784,.22]].forEach(([f,t]) => { tone(f, t, .16, "triangle", .13); tone(f*2, t, .12, "sine", .04); }); tone(1047, .34, .55, "triangle", .14); tone(1568, .34, .5, "sine", .05); },
+  correct(){ tone(880, 0, .11, "triangle", .12); tone(1319, .1, .28, "triangle", .12); },
+  wrong(){ tone(330, 0, .17, "square", .045); tone(330, 0, .17, "triangle", .08); tone(247, .19, .32, "square", .045); tone(247, .19, .32, "triangle", .08); if (navigator.vibrate) try { navigator.vibrate(120); } catch(e){} },
   ringOnce(){ [0, .6].forEach(t => { tone(400, t, .4, "sine", .09); tone(450, t, .4, "sine", .09); }); },
   rewind(dur = 1.7){
     const a = ac(); if (!a) return; const now = a.currentTime;
@@ -767,7 +771,7 @@ const MISTAKES = {
 function recordMistake(id){
   S.k.mistakes.push({id, at:Date.now(), fixed:false});
   tape("mk", MISTAKES[id].label, id);
-  sfx.soft();
+  sfx.wrong();
 }
 function fixMistake(id){ S.k.mistakes.forEach(m => { if (m.id === id) m.fixed = true; }); }
 const made = () => S.k.mistakes.length;
@@ -893,7 +897,7 @@ step("menu", {
 });
 step("task-done", {
   label:"Practice finished", noBack:true,
-  enter(){ S.k.tasksDone[S.k.taskJust] = true; if (S.k.taskJustSolo) S.k.tasksSolo[S.k.taskJust] = true; S.k.run = "guided"; sfx.chime(); later(confetti, 150); },
+  enter(){ S.k.tasksDone[S.k.taskJust] = true; if (S.k.taskJustSolo) S.k.tasksSolo[S.k.taskJust] = true; S.k.run = "guided"; sfx.success(); later(confetti, 150); },
   hints:[["Tap Choose another practice.","[data-act=toMenu]"]],
   html:() => { const t = TASKS.find(x => x.id === S.k.taskJust) || TASKS[0], so = S.k.taskJustSolo;
     return `<div class="pad center grow" style="justify-content:center">
@@ -914,7 +918,7 @@ step("conf-after", {
 });
 step("finish", {
   label:"Finished", noBack:true,
-  enter(){ later(confetti, 200); sfx.chime(); },
+  enter(){ later(confetti, 200); sfx.success(); },
   hints:[["Tap Do it on my real email to see the steps for home.","[data-to=real]"]],
   html:() => { const b = S.k.feelB || 2, a = S.k.feelA || b, er = S.k.erasedAt;
     const bar = (v, c) => `<span class="bar"><i style="width:${v * 33.3}%;background:${c}"></i></span>`;
@@ -1125,7 +1129,7 @@ step("fake-site", {
 });
 step("email-done", {
   label:"Spotted the scam email", chrome:"none",
-  enter(){ fixMistake("fake_site_password"); sfx.chime(); },
+  enter(){ fixMistake("fake_site_password"); sfx.correct(); },
   hints:[["Tap Finish.","[data-act=finishTask]"]],
   coach:() => S.w.emailHow === "deleted" ? "Deleting it was exactly right." : "Your passkey said no, because it wasn't the real website. You didn't have to spot anything.",
   html:() => `<div class="pad">
@@ -1171,7 +1175,7 @@ step("sms-site", {
 });
 step("sms-done", {
   label:"Spotted the scam text", chrome:"none",
-  enter(){ fixMistake("card_entered"); sfx.chime(); },
+  enter(){ fixMistake("card_entered"); sfx.correct(); },
   hints:[["Tap Finish.","[data-act=finishTask]"]],
   coach:() => "Well spotted. That text was a scam.",
   html:() => `<div class="pad">
@@ -1296,7 +1300,7 @@ function endCall(how){
 }
 step("debrief", {
   label:"After the call",
-  enter(){ sfx.chime(); },
+  enter(){ sfx.correct(); },
   coach:() => "You kept your code to yourself. Here are the tricks the caller used.",
   hints:[["Tap Finish when you've read them.","[data-act=finishTask]"]],
   say:() => { const c = S.w.call || {flags:[]}; return ["Well done. You didn't share the code."].concat(...c.flags.map(f => FLAGS[f.f]), ["The safe move", "Hang up. Then ring the number on the back of your card."]); },
@@ -1582,7 +1586,7 @@ function useHint(){
   renderCoach(); renderToolbar();
   const c = currentCoach(); if (c) speak(c.text);
 }
-const note = (kind, text) => `<div class="note ${kind}" role="alert">${I.info}<span>${esc(text)}</span></div>`;
+const note = (kind, text) => { if (kind === "bad") sfx.wrong(); else if (kind === "warn") sfx.soft(); return `<div class="note ${kind} shake" role="alert">${kind === "bad" ? I.warn : I.info}<span>${esc(text)}</span></div>`; };
 const ACT = {
   next(el){ go(el.dataset.to); },
   startTask(el){ startTask(el.dataset.arg); },
@@ -1606,14 +1610,14 @@ const ACT = {
     const pw = val("#password"), s = strength(pw), user = (val("#user") || "").trim() || uname();
     if (s.score < 3){ $("#signupMsg").innerHTML = note("warn", "Let's make it stronger first. Try three random words."); $("#genWords").classList.add("glow"); return; }
     S.w.account = {username:user, pw, pwHash: await sha256(pw), created:true};
-    sfx.chime(); go("ml-signin");
+    sfx.correct(); go("ml-signin");
   },
   pmfill(){ $("#pwIn").value = S.w.account.pw || ""; applyGlow(); },
   async signin(){
     const pw = val("#pwIn");
     if (!pw){ $("#signinMsg").innerHTML = note("warn", "Type your password, or tap Use saved password."); return; }
     if (await sha256(pw) !== S.w.account.pwHash){ $("#signinMsg").innerHTML = note("bad", "That password doesn't match. Check it and try again."); $("#pwIn").classList.add("bad"); return; }
-    go("ml-code");
+    sfx.correct(); go("ml-code");
   },
   inbox(){ const m = S.w.inbox.find(x => x.code); openInbox(m ? m.id : null); },
   openMail(el){ if (S.w.step === "scam-email"){ if (el.dataset.arg === "scam"){ S.w.mailOpen = "scam"; S.w.inbox.forEach(m => { if (m.id === "scam") m.unread = false; }); render(false); } else toast("That's an older email. Try the new one at the top.", "info"); return; } openInbox(el.dataset.arg); },
@@ -1622,7 +1626,7 @@ const ACT = {
   code(){
     const v = val("#codeIn").replace(/\D/g, "");
     if (v.length !== 6){ $("#codeMsg").innerHTML = note("warn", `The code has six numbers. You've typed ${v.length}.`); return; }
-    if (v !== S.w.code){ S.w.codeTries++; sfx.soft(); $("#codeMsg").innerHTML = note("bad", "That code doesn't match. That's fine. Check your email and try again."); $("#codeIn").classList.add("bad"); renderCoach(); return; }
+    if (v !== S.w.code){ S.w.codeTries++; $("#codeMsg").innerHTML = note("bad", "That code doesn't match. That's fine. Check your email and try again."); $("#codeIn").classList.add("bad"); renderCoach(); return; }
     finishTask();
   },
   resend(){ sendCode(); toast("A new code is on its way. Use the newest one.", "info"); },
@@ -1670,14 +1674,14 @@ const ACT = {
     if (to.startsWith("safe")){ endCall(to); return; }
     c.turn = to; S.ui.hint = 0; renderScreenOnly(); sayTurn();
   },
-  async lostSignin(){
+  async lostSignin(){ 
     const v = val("#lpw");
     if (!v){ $("#lostMsg").innerHTML = note("warn", "Type your password first."); return; }
     if (await sha256(v) !== S.w.account.pwHash){ $("#lostMsg").innerHTML = note("bad", "That doesn't match. Tap Show my password if you need it."); return; }
-    go("lost-ways");
+    sfx.correct(); go("lost-ways");
   },
   showPw(){ $("#lpw").value = S.w.account.pw || ""; applyGlow(); },
-  wayOff(el){ $("#wayMsg").innerHTML = note("warn", (el.dataset.arg === "text" ? "That text would go to your stolen phone." : "Your passkey is on the stolen phone.") + " Try another way."); sfx.soft(); },
+  wayOff(el){ $("#wayMsg").innerHTML = note("bad", (el.dataset.arg === "text" ? "That text would go to your stolen phone." : "Your passkey is on the stolen phone.") + " Try another way."); },
   wayBackup(){ if (S.w.backup.saved) go("lost-backup"); else mistake("no_backup_codes"); },
   paper(){ showPaper(); },
   backupCode(){
@@ -1685,7 +1689,7 @@ const ACT = {
     const i = codes.indexOf(v);
     if (i < 0){ $("#bkMsg").innerHTML = note("bad", "That isn't one of your codes. Look at your paper and try again."); return; }
     if (S.w.backup.used.includes(S.w.backup.codes[i])){ $("#bkMsg").innerHTML = note("warn", "You've used that one before. Each code works once. Pick another."); return; }
-    S.w.backup.used.push(S.w.backup.codes[i]); tape("step", "Backup code worked");
+    S.w.backup.used.push(S.w.backup.codes[i]); tape("step", "Backup code worked"); sfx.correct();
     go("lost-newpass");
   },
   async newPass(){
